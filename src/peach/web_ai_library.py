@@ -538,13 +538,19 @@ def _google_translation(state, asset_id, body):
     return {**review, "token": _CANDIDATES.dumps(review)}
 
 
+def translate_or_suggest(state, asset_id, body, *, allow_oauth=True, prompt_language="zh-CN"):
+    """HTTP 入口的分派：翻译任务在没有可用 AI 服务时走 Google 免费翻译，其余进 `suggest`。"""
+
+    if _free_translation_selected(state, body.get("task"), body.get("provider"), allow_oauth=allow_oauth):
+        return _google_translation(state, asset_id, body)
+    return suggest(state, asset_id, body, allow_oauth=allow_oauth, prompt_language=prompt_language)
+
+
 def suggest(state, asset_id, body, *, allow_oauth=True, prompt_language="zh-CN"):
     task = body.get("task")
     if task not in ASSET_TASKS:
         raise UserValueError("api.aiLibrary.invalid")
     mode = body.get("image")
-    if _free_translation_selected(state, task, body.get("provider"), allow_oauth=allow_oauth):
-        return _google_translation(state, asset_id, body)
     prompt_scope = mode if task == "vision" and mode in ("timeline", "official") else task
     provider, request = task_request(state, task, body.get("provider"), allow_oauth=allow_oauth,
                                      prompt_scope=prompt_scope, prompt_language=prompt_language)

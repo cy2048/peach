@@ -295,8 +295,8 @@ def ai_asset_suggest(request: Request, asset_id: int, body: dict = Body(...), _a
     if body.get("provider") == "openai-oauth" and not allow_oauth:
         raise HTTPException(403, message_fields("api.configuration.openOnHost"))
     try:
-        return web_ai_library.suggest(request.app.state, asset_id, body, allow_oauth=allow_oauth,
-                                  prompt_language=_ai_language(request, body.get("prompt_language")))
+        return web_ai_library.translate_or_suggest(request.app.state, asset_id, body, allow_oauth=allow_oauth,
+                                                   prompt_language=_ai_language(request, body.get("prompt_language")))
     except UserFacingError as exc:
         return JSONResponse(error_fields(exc), status_code=response_status(exc))
 
