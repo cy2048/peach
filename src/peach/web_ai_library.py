@@ -20,11 +20,22 @@ from .ai_inference import (
 )
 from .jav_discovery_metadata import discovery_metadata
 from .previews import PreviewUnavailable
+from .translate_gtx import GtxError, translate_fields
 from .user_messages import UserValueError
 
 LANGUAGES = {"zh-TW": "Traditional Chinese (Taiwan)", "zh-CN": "Simplified Chinese (mainland China)", "en": "English"}
 ASSET_TASKS = ("translate", "tags", "vision")
 TASKS = (*ASSET_TASKS, "search")
+#: 免配置的翻译回退（`translate_gtx`）：Chrome 公共翻译接口，无凭据，只接翻译任务。
+#: 字段与 `PROVIDERS` 的连接投影同构，前端把它当作一个「已配置、免费」的连接展示。
+FREE_TRANSLATION = {
+    "id": "google", "label": "Google Translate", "model": "gtx",
+    "host": "translate-pa.googleapis.com", "key_url": "", "base_url": "", "default_base_url": "",
+    "configured": True, "free": True,
+    "efforts": ("default",), "effort_reported": False,
+    "default_efforts": {task: "default" for task in TASKS},
+    "suggested_models": {},
+}
 _OPENAI_TASK_MODELS = {
     "translate": ("gpt-6-luna", "gpt-6.1-terra"),
     "tags": ("gpt-6-luna", "gpt-6.1-terra"),
@@ -112,7 +123,7 @@ def connections(state):
                           "manual_model": values.get("manual_model") == "true",
                           "configured": ai_credentials.is_configured(values),
                           **connection_choices(name, values["model"], protocol=values["protocol"])})
-    return {"providers": providers, "task_profiles": task_profiles(state)}
+    return {"providers": providers, "task_profiles": task_profiles(state), "free_translation": FREE_TRANSLATION}
 
 
 def _effort_protocol(protocol: str, base: str) -> str:
@@ -484,11 +495,56 @@ def _tag_suggestions(result, task, source, allowed):
     return values
 
 
+def _free_translation_selected(state, task, provider, *, allow_oauth):
+    """免费翻译只接翻译任务：显式点名 `google`，或没有任何可用 AI 服务时兜底。
+
+    任务已配置 provider 或默认连接里挑得出一家时照旧走 AI；免费路径不进
+    `task_profiles`，也不出现在配置页的连接管理里。
+    """
+
+    if task != "translate":
+        return False
+    if provider == FREE_TRANSLATION["id"]:
+        return True
+    if provider is not None:
+        return False
+    store = ai_credentials.store_for(state)
+    if _task_profile(store, task).get("provider"):
+        return False
+    return _default_provider(state, store, allow_oauth) is None
+
+
+def _google_translation(state, asset_id, body):
+    """Google 公共翻译：产出与 AI 翻译同形状的复核候选。"""
+
+    language = body.get("language")
+    if not isinstance(language, str) or language not in LANGUAGES:
+        raise UserValueError("api.aiLibrary.invalid")
+    contract = state.web_contract
+    item, source, _ = _source(contract, asset_id)
+    if not (source["title"] or source["summary"]):
+        raise UserValueError("api.aiLibrary.invalid")
+    try:
+        fields = translate_fields(state.http_transport.client, source["title"], source["summary"],
+                                  language, state_root=contract.follow_state_root)
+    except GtxError as exc:
+        raise UserValueError("api.aiLibrary." + exc.kind, status_code=502) from None
+    review = {
+        "id": asset_id, "task": "translate", "source_digest": _digest(source), "language": language,
+        "image": None, "provider": FREE_TRANSLATION["id"], "model": FREE_TRANSLATION["model"],
+        "revision": item["mutation_revision"],
+        **{field: fields[field] if source[field] else "" for field in ("title", "summary")},
+    }
+    return {**review, "token": _CANDIDATES.dumps(review)}
+
+
 def suggest(state, asset_id, body, *, allow_oauth=True, prompt_language="zh-CN"):
     task = body.get("task")
     if task not in ASSET_TASKS:
         raise UserValueError("api.aiLibrary.invalid")
     mode = body.get("image")
+    if _free_translation_selected(state, task, body.get("provider"), allow_oauth=allow_oauth):
+        return _google_translation(state, asset_id, body)
     prompt_scope = mode if task == "vision" and mode in ("timeline", "official") else task
     provider, request = task_request(state, task, body.get("provider"), allow_oauth=allow_oauth,
                                      prompt_scope=prompt_scope, prompt_language=prompt_language)

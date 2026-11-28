@@ -44,8 +44,10 @@ export interface AIConnection extends ModelChoices {
   suggested_models?: Record<AITask, string[]>;
 }
 export interface TaskProfile { provider: string; model: string; effort: AIEffort }
+export interface FreeTranslation extends AIConnection { free: boolean }
 export interface AIConnections {
   providers: AIConnection[];
+  free_translation?: FreeTranslation;
   task_profiles?: Partial<Record<AITask, Partial<TaskProfile>>>;
   settings_editable: boolean;
 }

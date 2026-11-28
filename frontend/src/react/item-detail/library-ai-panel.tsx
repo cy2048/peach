@@ -58,8 +58,11 @@ export function LibraryAIPanel({ id, code, cover, onSaved, initialTask = 'transl
   const source = useQuery({ ...assetQuery, enabled: open });
   const setupError = connections.error || source.error;
   const options = connections.data?.providers.filter(row => row.configured) || [];
+  const free = connections.data?.free_translation;
   const profile = connections.data?.task_profiles?.[task];
-  const active = profile?.provider ? options.find(row => row.id === profile.provider) : preferredAIConnection(options);
+  const active = profile?.provider ? options.find(row => row.id === profile.provider)
+    : preferredAIConnection(options) ?? (task === 'translate' ? free : undefined);
+  const freeActive = active !== undefined && 'free' in active;
   const taskModel = active?.id === profile?.provider ? profile?.model : active?.model;
   const taskEffort = (active?.id === profile?.provider ? profile?.effort : active?.default_efforts?.[task]) ?? 'default';
   const clear = () => { setCandidate(null); setTranslation(null); setSelected([]); };
@@ -81,7 +84,8 @@ export function LibraryAIPanel({ id, code, cover, onSaved, initialTask = 'transl
       const setup = setupQuery.value;
       const record = recordQuery.value;
       const preferred = setup.task_profiles?.[task]?.provider;
-      if (!setup.providers.some(row => row.configured && (!preferred || row.id === preferred))
+      if ((!setup.providers.some(row => row.configured && (!preferred || row.id === preferred))
+          && !(task === 'translate' && setup.free_translation))
         || (task === 'translate' && record.translations.some(row => row.language === language))) return null;
       autoRequested.current = true;
       return requestCandidate(signal);
@@ -132,7 +136,7 @@ export function LibraryAIPanel({ id, code, cover, onSaved, initialTask = 'transl
         onSelectionChange={key => { setTask(key as AssetTask); clear(); }}>
         {AI_ASSET_TASKS.map(name => <SelectItem key={name} id={name}>{t('catalog:aiLibrary.' + name)}</SelectItem>)}
       </Select>
-      {active && taskModel ? <Help>{t('catalog:aiLibrary.modelForTask', {
+      {active && !freeActive && taskModel ? <Help>{t('catalog:aiLibrary.modelForTask', {
         model: aiModelLabel(taskModel), effort: t('settings:aiLibrary.effortOptions.' + taskEffort),
       })}</Help> : null}
     </> : null}

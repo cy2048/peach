@@ -954,6 +954,8 @@
       "searchUnsupported": "缺少可用的查询条件，请补充关键词、艺人、年份或标签。",
       "invalid": "请检查 AI 服务、模型和任务设置。",
       "unconfigured": "请先配置这个 AI 服务的 API Key。",
+      "freeUnavailable": "Google 公共翻译暂时不可用，请稍后重试，或改用已配置的 AI 服务。",
+      "freeRateLimited": "Google 公共翻译请求过于频繁，请稍后再试。",
       "endpoint": "请检查 API 接入点、DNS 和端口。远程接入点需要 HTTPS，本机回环地址也支持 HTTP。",
       "endpointKey": "接入点已更改，请填写新地址对应的 API Key。",
       "customLabel": "请输入服务商名称，最多 80 个字符。",
